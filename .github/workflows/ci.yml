@@ -1,0 +1,34 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  vectors:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: The BIP 360 vectors at a pinned bitcoin/bips commit, checked by SHA-256 (not copied into this repository)
+        shell: bash
+        run: |
+          set -euo pipefail
+          c=8a959f1c18583398b56f5e727c26ce2d2619020e
+          d=vectors
+          mkdir -p "$d"
+          for f in p2mr_construction.json p2mr_pqc_construction.json p2mr_spending.json; do
+            curl -sSfL -o "$d/$f" "https://raw.githubusercontent.com/bitcoin/bips/$c/bip-0360/ref-impl/common/tests/data/$f"
+          done
+          python -c "import hashlib,sys; w={'p2mr_construction.json':'ff5aa68096f02e2178c7101335a748aa5ca0ebe435e5fea8867157576d8b9ddf','p2mr_pqc_construction.json':'a576c784a52dcd0cf93437c2783dffd34a622cff2c4dfbc61d319eeccc16f758','p2mr_spending.json':'bca15a135e333dbde88e9f6a3f7db9dfcbc4707795ec1a95233085e7e8a3c357'}; bad=[f for f,h in w.items() if hashlib.sha256(open('$d/'+f,'rb').read()).hexdigest()!=h]; sys.exit('sha256 mismatch: %s' % bad if bad else 0)"
+      - name: Independent reading against the vectors
+        run: python -B tests/run_vectors.py vectors
